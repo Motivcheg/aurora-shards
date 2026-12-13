@@ -1,7 +1,6 @@
 import Phaser from "phaser";
 import { PATROL_MOBS } from "../data/enemies";
-import { MINE_TIME_MS, VEIN_START, rollMine, generateVeins } from "../domain/mining";
-import { mulberry32 } from "../domain/rng";
+import { MINE_TIME_MS, VEIN_START, rollMine, rollMineRare, RARE_MINE_TIME_MS, RARE_VEIN_START } from "../domain/mining";
 
 export interface WorldConfig {
   heroName: string;
@@ -33,6 +32,7 @@ const MINE_SEED = 777;
 const VEIN_POS: [number, number][] = [
   [6, 4], [10, 8], [14, 12], [20, 16], [26, 20], [31, 14], [16, 18], [35, 22]
 ];
+const RARE_VEIN_POS: [number, number][] = [[24, 6], [12, 22]];
 
 function tex(scene: Phaser.Scene, name: string, color: number, w = TILE, h = TILE): void {
   if (scene.textures.exists(name)) return;
@@ -152,8 +152,8 @@ interface Vein {
   x: number;
   y: number;
   amount: number;
-  rich: boolean;
   sprite: Phaser.GameObjects.Image;
+  rare: boolean;
 }
 
 class MineScene extends Phaser.Scene {
@@ -178,7 +178,7 @@ class MineScene extends Phaser.Scene {
     tex(this, "mrock", 0x2b2731);
     tex(this, "hero", this.cfg.heroColor, 18, 18);
     tex(this, "vein", 0xd8b04a, 18, 18);
-    tex(this, "vein_rich", 0xffdf6e, 18, 18);
+    tex(this, "rvein", 0xfff1c4, 20, 20);
     tex(this, "pb", 0x8b5cf6, 26, 26);
     tex(this, "mexit", 0x8fe38f, 22, 22);
   }
@@ -189,14 +189,15 @@ class MineScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.hero);
     this.cameras.main.setBounds(0, 0, W * TILE, MINE_H * TILE);
     this.cameras.main.setBackgroundColor("#100e13");
-    const richFlags = generateVeins(mulberry32(MINE_SEED));
-    VEIN_POS.forEach(([vx, vy], i) => {
-      const rich = richFlags[i];
-      const sprite = this.add.image(vx * TILE, vy * TILE, rich ? "vein_rich" : "vein");
-      if (rich) this.tweens.add({ targets: sprite, alpha: 0.55, duration: 700, yoyo: true, repeat: -1 });
-      this.veins.push({ x: vx * TILE, y: vy * TILE, amount: VEIN_START, sprite, rich });
-    });
-    this.add.text(4 * TILE - 20, 3 * TILE - 10, "Рудные жилы (богатые мерцают)", { fontSize: "9px", color: "#e8c49a" });
+    for (const [vx, vy] of VEIN_POS) {
+      const sprite = this.add.image(vx * TILE, vy * TILE, "vein");
+      this.veins.push({ x: vx * TILE, y: vy * TILE, amount: VEIN_START, sprite, rare: false });
+    }
+    for (const [vx, vy] of RARE_VEIN_POS) {
+      const sprite = this.add.image(vx * TILE, vy * TILE, "rvein");
+      this.veins.push({ x: vx * TILE, y: vy * TILE, amount: RARE_VEIN_START, sprite, rare: true });
+    }
+    this.add.text(4 * TILE - 20, 3 * TILE - 10, "Рудные жилы", { fontSize: "9px", color: "#e8c49a" });
     if (this.cfg.showPB) {
       this.pb = this.add.image(20 * TILE, 8 * TILE, "pb");
       this.add.text(20 * TILE - 34, 8 * TILE - 22, "Пустотный Бур", { fontSize: "10px", color: "#c9a2ff" });
@@ -245,11 +246,12 @@ class MineScene extends Phaser.Scene {
       }
       this.target = undefined;
       this.miningProgress += dt;
-      this.cfg.onProgress(Math.min(1, this.miningProgress / MINE_TIME_MS));
-      if (this.miningProgress >= MINE_TIME_MS) {
+      const need = v.rare ? RARE_MINE_TIME_MS : MINE_TIME_MS;
+      this.cfg.onProgress(Math.min(1, this.miningProgress / need));
+      if (this.miningProgress >= need) {
         this.miningProgress = 0;
         v.amount--;
-        const roll = rollMine(Math.random, v.amount, v.rich);
+        const roll = v.rare ? rollMineRare(Math.random, v.amount) : rollMine(Math.random, v.amount);
         if (v.amount <= 0) {
           v.sprite.destroy();
           this.veins.splice(this.miningIndex, 1);

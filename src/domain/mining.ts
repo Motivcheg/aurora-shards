@@ -1,22 +1,24 @@
 export const MINE_TIME_MS = 2000;
 export const VEIN_START = 5;
 export const GUARD_CHANCE = 0.25;
-export const RICH_VEIN_CHANCE = 0.15;
-export const RICH_GUARD_CHANCE = 0.35;
 
 export interface MineRoll {
   ore: number;
   guard: boolean;
 }
 
-export function rollMine(rng: () => number, veinAmount: number, rich = false): MineRoll {
-  const bonus = rng() < 0.35 ? 1 : 0;
-  const ore = Math.min(veinAmount, (rich ? 2 : 1) + bonus);
-  return { ore, guard: ore > 0 && rng() < (rich ? RICH_GUARD_CHANCE : GUARD_CHANCE) };
+export function rollMine(rng: () => number, veinAmount: number): MineRoll {
+  const rich = rng() < 0.35 ? 1 : 0;
+  const ore = Math.min(veinAmount, 1 + rich);
+  return { ore, guard: rng() < GUARD_CHANCE && ore > 0 };
 }
 
-export function generateVeins(rng: () => number, count = 8): boolean[] {
-  const flags: boolean[] = [];
-  for (let i = 0; i < count; i++) flags.push(rng() < RICH_VEIN_CHANCE);
-  return flags;
+export const RARE_VEIN_START = 12;
+export const RARE_MINE_TIME_MS = 3500;
+export const RARE_GUARD_CHANCE = 0.5;
+
+export function rollMineRare(rng: () => number, veinAmount: number): MineRoll {
+  const rich = rng() < 0.35 ? 2 : 0;
+  const ore = Math.min(veinAmount, 4 + rich);
+  return { ore, guard: rng() < RARE_GUARD_CHANCE && ore > 0 };
 }

@@ -5,8 +5,8 @@ import { heroSpec, factionOf } from "./data/factions";
 import { ENEMY_TABLE, PATROL_MOBS, STORM_WAVE, MINE_GUARD, PIT_BOSS } from "./data/enemies";
 import { GameState, loadState, persistState, resetState } from "./app/state";
 import { xpForLevel } from "./domain/progression";
+import { ORE_QUEST_GOAL, ORE_QUEST_REWARD, advanceOreQuest, oreQuestReady } from "./domain/quests";
 import { buffAfter } from "./domain/storm";
-import { quest2Fresh, quest2Accept, quest2Mine, quest2Ready, Q2_GOAL, Q2_REWARD_ORE, Q2_REWARD_XP, type Quest2 } from "./domain/quests";
 import { openFaction, openClass, renderHero, el, show } from "./ui/screens";
 import { openBattleScreen, handleCastSkill, handlePotion, leaveBattle, handleActivateMech } from "./ui/battle";
 
@@ -16,10 +16,6 @@ let currentPlace: "world" | "mine" = "world";
 const PB_COOLDOWN_MS = 15 * 60 * 1000;
 
 const MECH_COST = 60;
-
-function q2(): Quest2 {
-  return state.quest2 ?? quest2Fresh();
-}
 
 function canMech(): boolean {
   return state.mechOwned === true && state.classId === "molot_pilot";
@@ -69,8 +65,10 @@ const mineCfg = (): MineConfig => ({
   showPB: !state.pbDefeatedAt || Date.now() - state.pbDefeatedAt > PB_COOLDOWN_MS,
   onOre: (ore, guard) => {
     if (ore > 0) {
-      if (q2().taken && !q2().done) state.quest2 = quest2Mine(q2(), ore);
       state.ore += ore;
+      if (state.questDone && !state.quest2Done) {
+        state.questOre = advanceOreQuest(state, ore);
+      }
       persistState(state);
       renderHud();
       floatyGain(`+${ore} руды`);
@@ -177,21 +175,16 @@ function startPBFight(): void {
 
 function openNpcDialog(): void {
   const dlg = el("npc-dialog");
-  const q = q2();
-  let html = "";
   if (!state.questDone) {
     const need = 3 - Math.min(3, state.questKilled);
-    html = `<p>Куратор: «Скрап-жуки роют наши пустоши. Разбей троих — получишь 10 руды.» (осталось ${need})</p>`;
-  } else if (q.done) {
-    html = `<p>Куратор: «С рудой у тебя порядок, лидер. Теперь главное — баф фракции: портал ждёт.»</p>`;
-  } else if (!q.taken) {
-    html = `<p>Куратор: «Штольня пробила старые жилы. Часть стала богатой — те, что мерцают. Принеси ${Q2_GOAL} руды, награда: ${Q2_REWARD_ORE} руды и ${Q2_REWARD_XP} опыта.»</p><button class="btn" data-action="quest2Accept">Принять</button>`;
-  } else if (quest2Ready(q)) {
-    html = `<p>Куратор: «${q.mined} руды — расчёт сполна. Держи награду.»</p><button class="btn" data-action="quest2Complete">Сдать квест</button>`;
+    dlg.innerHTML = `<p>Куратор: «Скрап-жуки роют наши пустоши. Разбей троих — получишь 10 руды.» (осталось ${need})</p><button class="btn" data-action="closeDialog">Закрыть</button>`;
+  } else if (!state.quest2Done && !oreQuestReady(state.questOre)) {
+    dlg.innerHTML = `<p>Куратор: «Рудный заказ: добудь 20 руды в Руднике.» (добыто ${state.questOre ?? 0}/${ORE_QUEST_GOAL})</p><button class="btn" data-action="closeDialog">Закрыть</button>`;
+  } else if (!state.quest2Done) {
+    dlg.innerHTML = `<p>Куратор: «Заказ выполнен! Забирай награду — ${ORE_QUEST_REWARD} руды.»</p><button class="btn" data-action="turnInQuest2">Сдать заказ</button><button class="btn" data-action="closeDialog">Закрыть</button>`;
   } else {
-    html = `<p>Куратор: «Добыто ${q.mined}/${Q2_GOAL} руды. Богатые жилы дают больше — ищи мерцающие.»</p>`;
+    dlg.innerHTML = `<p>Куратор: «Руда идёт, лидер. Штурм Ядра у портала — верни нам баф фракции.»</p><button class="btn" data-action="closeDialog">Закрыть</button>`;
   }
-  dlg.innerHTML = html + `<button class="btn" data-action="closeDialog">Закрыть</button>`;
   dlg.classList.remove("hidden");
 }
 
@@ -246,25 +239,6 @@ boot();
   },
   openWorld: () => openWorld(),
   openMine: () => openMine(),
-  quest2Accept: () => {
-    state.quest2 = quest2Accept(q2());
-    persistState(state);
-    openNpcDialog();
-  },
-  quest2Complete: () => {
-    if (!quest2Ready(q2())) return;
-    state.ore += Q2_REWARD_ORE;
-    state.xp += Q2_REWARD_XP;
-    while (state.xp >= xpForLevel(state.level)) {
-      state.xp -= xpForLevel(state.level);
-      state.level += 1;
-    }
-    state.quest2 = { ...q2(), done: true };
-    persistState(state);
-    renderHud();
-    floatyGain(`Квест сдан: +${Q2_REWARD_ORE} руды`);
-    openNpcDialog();
-  },
   buildMech: () => {
     if (state.classId !== "molot_pilot" || state.mechOwned) return;
     if (state.ore < MECH_COST) {
@@ -276,6 +250,15 @@ boot();
     persistState(state);
     renderHero(state);
     renderHud();
+  },
+  turnInQuest2: () => {
+    if (!state.questDone || state.quest2Done || !oreQuestReady(state.questOre)) return;
+    state.ore += ORE_QUEST_REWARD;
+    state.quest2Done = true;
+    persistState(state);
+    renderHud();
+    el("npc-dialog").classList.add("hidden");
+    floatyGain(`+${ORE_QUEST_REWARD} руды (заказ)`);
   },
   activateMech: () => handleActivateMech(),
   castSkill: (d) => handleCastSkill(String(d.uid), d.utype),

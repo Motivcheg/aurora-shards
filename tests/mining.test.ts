@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rollMine, generateVeins, VEIN_START, GUARD_CHANCE } from "../src/domain/mining";
+import { rollMine, rollMineRare, VEIN_START, GUARD_CHANCE, RARE_VEIN_START, RARE_GUARD_CHANCE } from "../src/domain/mining";
 import { mulberry32 } from "../src/domain/rng";
 
 describe("добыча", () => {
@@ -31,38 +31,33 @@ describe("добыча", () => {
   });
 });
 
-describe("богатые жилы", () => {
-  it("богатая жила даёт больше базовой руды", () => {
-    const rich = rollMine(mulberry32(7), VEIN_START, true);
-    const plain = rollMine(mulberry32(7), VEIN_START);
-    expect(rich.ore).toBeGreaterThan(plain.ore);
+describe("редкая жила", () => {
+  it("даёт 4–6 руды при большом запасе", () => {
+    for (let seed = 0; seed < 200; seed++) {
+      const r = rollMineRare(mulberry32(seed), RARE_VEIN_START);
+      expect(r.ore).toBeGreaterThanOrEqual(4);
+      expect(r.ore).toBeLessThanOrEqual(6);
+    }
   });
 
-  it("богатая добыча клампится запасом", () => {
-    const r = rollMine(mulberry32(1), 1, true);
-    expect(r.ore).toBeLessThanOrEqual(1);
+  it("не превышает запас жилы", () => {
+    const r = rollMineRare(mulberry32(1), 3);
+    expect(r.ore).toBe(3);
   });
 
-  it("стражи в богатых жилах чаще", () => {
-    let g = 0;
-    for (let seed = 0; seed < 1000; seed++) if (rollMine(mulberry32(seed), VEIN_START, true).guard) g++;
-    const rate = g / 1000;
-    expect(rate).toBeGreaterThan(0.30);
-    expect(rate).toBeLessThan(0.40);
-  });
-
-  it("generateVeins детерминирован по сиду", () => {
-    const a = generateVeins(mulberry32(777));
-    const b = generateVeins(mulberry32(777));
+  it("детерминирована по сиду", () => {
+    const a = rollMineRare(mulberry32(9), RARE_VEIN_START);
+    const b = rollMineRare(mulberry32(9), RARE_VEIN_START);
     expect(a).toEqual(b);
-    expect(a.length).toBe(8);
   });
 
-  it("доля богатых жил около 15%", () => {
-    let rich = 0;
-    for (let seed = 0; seed < 1000; seed++) rich += generateVeins(mulberry32(seed)).filter(Boolean).length;
-    const rate = rich / 8000;
-    expect(rate).toBeGreaterThan(0.10);
-    expect(rate).toBeLessThan(0.20);
+  it("страж у редкой жилы встречается примерно в два раза чаще", () => {
+    let guards = 0;
+    for (let seed = 0; seed < 1000; seed++) {
+      if (rollMineRare(mulberry32(seed), RARE_VEIN_START).guard) guards++;
+    }
+    const rate = guards / 1000;
+    expect(rate).toBeGreaterThan(RARE_GUARD_CHANCE - 0.05);
+    expect(rate).toBeLessThan(RARE_GUARD_CHANCE + 0.05);
   });
 });
