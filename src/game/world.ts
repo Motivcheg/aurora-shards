@@ -67,7 +67,6 @@ class WorldScene extends Phaser.Scene {
         this.add.image(x * TILE + TILE / 2, y * TILE + TILE / 2, key);
       }
     }
-    this.physics.world.setBounds(0, 0, W * TILE, H * TILE);
     this.hero = this.add.image(3 * TILE, 4 * TILE, "hero");
     this.cameras.main.startFollow(this.hero);
     this.cameras.main.setBounds(0, 0, W * TILE, H * TILE);
