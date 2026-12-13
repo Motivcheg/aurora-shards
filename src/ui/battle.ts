@@ -1,4 +1,4 @@
-import { CombatState, livingEnemies, tick, usePotion, castSkillNow } from "../domain/combat";
+import { CombatState, livingEnemies, tick, usePotion, castSkillNow, activateMech } from "../domain/combat";
 import { CombatEvent, UnitSpec } from "../domain/types";
 import { el, show } from "./screens";
 
@@ -40,11 +40,20 @@ function render(): void {
         html += `<button class="btn skillbtn ult" data-action="castSkill" data-uid="${u.uid}" data-utype="ult" ${ready ? "" : "disabled"}>★ ${u.ult.name}${u.ultUsesLeft > 0 ? "" : " (×)"}</button>`;
       }
     }
+    if (s.mechAvailable) {
+      if (s.mechActive) {
+        const left = Math.max(0, Math.ceil((s.mechEndsAt - now) / 1000));
+        html += `<button class="btn skillbtn mech" disabled>🤖 Мех активен ${left}с</button>`;
+      } else if (!s.mechUsed) {
+        html += '<button class="btn skillbtn mech" data-action="activateMech">🤖 Мех</button>';
+      } else {
+        html += '<button class="btn skillbtn mech" disabled>🤖 Мех исчерпан</button>';
+      }
+    }
     const potReady = now >= s.potionReadyAt && s.potions > 0;
     html += `<button class="btn skillbtn pot" data-action="usePotion" ${potReady ? "" : "disabled"}>🧪 ×${s.potions}</button>`;
     html += "</div>";
   }
-  html += '<div id="battle-log"></div>';
   el("battle-panel").innerHTML = html;
 }
 
@@ -68,6 +77,8 @@ function log(events: CombatEvent[]): void {
       line.textContent = `▲ ${ev.from}: ${ev.skill}!`;
     } else if (ev.kind === "potion") {
       line.textContent = `🧪 ${ev.from} восстанавливает силы`;
+    } else if (ev.kind === "mech") {
+      line.textContent = `🤖 ${ev.from}: ${ev.skill}`;
     } else if (ev.kind === "end") {
       line.textContent = ev.win ? "— Противник разбит! —" : "— Вы павший. —";
     } else if (ev.kind === "skill") {
@@ -87,8 +98,8 @@ export function openBattleScreen(battle: CombatState, finish: (r: BattleFinish) 
   timer = window.setInterval(() => {
     if (!state) return;
     const events = tick(state, state.time + 100);
-    log(events);
     render();
+    log(events);
   }, 100);
 }
 
@@ -96,6 +107,13 @@ export function handleCastSkill(uid: string, which: string | undefined): void {
   const s = state;
   if (!s) return;
   castSkillNow(s, Number(uid), s.time, which === "skill" ? "skill" : "ult");
+  render();
+}
+
+export function handleActivateMech(): void {
+  const s = state;
+  if (!s) return;
+  activateMech(s, s.time);
   render();
 }
 

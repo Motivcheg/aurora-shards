@@ -5,6 +5,10 @@ const CRIT_CHANCE = 0.1;
 const CRIT_MUL = 1.5;
 const TICK = 100;
 
+export const MECH_DURATION_MS = 20000;
+const MECH_ATK_MUL = 1.6;
+const MECH_DEF_ADD = 10;
+
 export interface CombatState {
   units: CombatUnit[];
   time: number;
@@ -15,6 +19,12 @@ export interface CombatState {
   potionReadyAt: number;
   events: CombatEvent[];
   heroUid: number;
+  mechAvailable: boolean;
+  mechActive: boolean;
+  mechUsed: boolean;
+  mechEndsAt: number;
+  mechBaseAtk: number;
+  mechBaseDef: number;
 }
 
 let uidCounter = 1;
@@ -50,6 +60,7 @@ export function createBattle(cfg: {
   ally?: UnitSpec;
   enemies: UnitSpec[];
   seed: number;
+  mech?: boolean;
 }): CombatState {
   const units: CombatUnit[] = [];
   const hero = makeUnit(cfg.hero, "hero", 0);
@@ -65,7 +76,13 @@ export function createBattle(cfg: {
     potions: 3,
     potionReadyAt: 0,
     events: [],
-    heroUid: hero.uid
+    heroUid: hero.uid,
+    mechAvailable: !!cfg.mech,
+    mechActive: false,
+    mechUsed: false,
+    mechEndsAt: 0,
+    mechBaseAtk: 0,
+    mechBaseDef: 0
   };
 }
 
@@ -146,6 +163,21 @@ export function castSkillNow(s: CombatState, uid: number, now: number, which: Sk
   return true;
 }
 
+export function activateMech(s: CombatState, now: number): boolean {
+  if (!s.mechAvailable || s.mechUsed || s.over) return false;
+  const h = heroOf(s);
+  if (!h.alive) return false;
+  s.mechUsed = true;
+  s.mechActive = true;
+  s.mechEndsAt = now + MECH_DURATION_MS;
+  s.mechBaseAtk = h.atk;
+  s.mechBaseDef = h.def;
+  h.atk = Math.round(h.atk * MECH_ATK_MUL * 10) / 10;
+  h.def = h.def + MECH_DEF_ADD;
+  s.events.push({ kind: "mech", from: h.spec.name, skill: "Мех развёрнут!" });
+  return true;
+}
+
 export function usePotion(s: CombatState, now: number): boolean {
   if (s.over || s.potions <= 0 || now < s.potionReadyAt) return false;
   const h = heroOf(s);
@@ -176,6 +208,12 @@ export function tick(s: CombatState, until: number): CombatEvent[] {
     s.time += TICK;
     for (const u of [...s.units]) stepUnit(s, u, s.time);
     const h = heroOf(s);
+    if (s.mechActive && s.time >= s.mechEndsAt) {
+      s.mechActive = false;
+      h.atk = s.mechBaseAtk;
+      h.def = s.mechBaseDef;
+      s.events.push({ kind: "mech", from: h.spec.name, skill: "Мех отошёл на базу" });
+    }
     if (!h.alive) {
       s.over = true;
       s.win = false;

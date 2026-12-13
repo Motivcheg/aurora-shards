@@ -47,7 +47,7 @@ export interface CombatUnit {
 }
 
 export interface CombatEvent {
-  kind: "damage" | "skill" | "summon" | "buff" | "death" | "end" | "potion";
+  kind: "damage" | "skill" | "summon" | "buff" | "death" | "end" | "potion" | "mech";
   from?: string;
   to?: string;
   amount?: number;

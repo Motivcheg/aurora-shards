@@ -14,6 +14,7 @@ export interface GameState {
   factionBuff: number;
   totalWins: number;
   pbDefeatedAt?: number;
+  mechOwned?: boolean;
 }
 
 export function freshState(): GameState {

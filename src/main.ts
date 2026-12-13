@@ -7,12 +7,18 @@ import { GameState, loadState, persistState, resetState } from "./app/state";
 import { xpForLevel } from "./domain/progression";
 import { buffAfter } from "./domain/storm";
 import { openFaction, openClass, renderHero, el, show } from "./ui/screens";
-import { openBattleScreen, handleCastSkill, handlePotion, leaveBattle } from "./ui/battle";
+import { openBattleScreen, handleCastSkill, handlePotion, leaveBattle, handleActivateMech } from "./ui/battle";
 
 let state: GameState = loadState();
 
 let currentPlace: "world" | "mine" = "world";
 const PB_COOLDOWN_MS = 15 * 60 * 1000;
+
+const MECH_COST = 60;
+
+function canMech(): boolean {
+  return state.mechOwned === true && state.classId === "molot_pilot";
+}
 
 function heroColor(): number {
   if (!state.faction) return 0x6ad2ff;
@@ -119,7 +125,7 @@ function startMobFight(extra?: typeof MINE_GUARD): void {
   const enemies = extra ? [extra] : [...PATROL_MOBS];
   resetUids();
   const hero = heroSpec(state.classId!, state.level, state.factionBuff);
-  const battle = createBattle({ hero, enemies, seed: 20261213 + state.totalWins * 7 + 1 });
+  const battle = createBattle({ hero, enemies, seed: 20261213 + state.totalWins * 7 + 1, mech: canMech() });
   openBattleScreen(battle, ({ win }) => {
     if (win) {
       grantRewards(enemies.map((m) => m.id), true);
@@ -133,7 +139,7 @@ function startMobFight(extra?: typeof MINE_GUARD): void {
 function startStormFight(): void {
   resetUids();
   const hero = heroSpec(state.classId!, state.level, state.factionBuff);
-  const battle = createBattle({ hero, enemies: [...STORM_WAVE], seed: 4242 + state.totalWins * 13 });
+  const battle = createBattle({ hero, enemies: [...STORM_WAVE], seed: 4242 + state.totalWins * 13, mech: canMech() });
   openBattleScreen(battle, ({ win }) => {
     if (win) {
       grantRewards(STORM_WAVE.map((m) => m.id), true);
@@ -149,7 +155,7 @@ function startStormFight(): void {
 function startPBFight(): void {
   resetUids();
   const hero = heroSpec(state.classId!, state.level, state.factionBuff);
-  const battle = createBattle({ hero, enemies: [PIT_BOSS], seed: 9091 + state.totalWins * 17 });
+  const battle = createBattle({ hero, enemies: [PIT_BOSS], seed: 9091 + state.totalWins * 17, mech: canMech() });
   openBattleScreen(battle, ({ win }) => {
     if (win) {
       grantRewards(["void_drill"], true);
@@ -223,6 +229,19 @@ boot();
   },
   openWorld: () => openWorld(),
   openMine: () => openMine(),
+  buildMech: () => {
+    if (state.classId !== "molot_pilot" || state.mechOwned) return;
+    if (state.ore < MECH_COST) {
+      floatyGain("Не хватает руды на меха");
+      return;
+    }
+    state.ore -= MECH_COST;
+    state.mechOwned = true;
+    persistState(state);
+    renderHero(state);
+    renderHud();
+  },
+  activateMech: () => handleActivateMech(),
   castSkill: (d) => handleCastSkill(String(d.uid), d.utype),
   usePotion: () => handlePotion(),
   battleLeave: () => leaveBattle(),

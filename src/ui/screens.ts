@@ -57,6 +57,11 @@ export function renderHero(s: GameState): void {
   rows.push(`<p>Живучесть ${spec.hp} · Атака ${spec.atk} · Броня ${spec.def}</p>`);
   rows.push(`<p>Баф фракции: +${s.factionBuff}% к урону и броне</p>`);
   rows.push(`<div class="xpbar"><div style="width:${Math.min(100, (s.xp / need) * 100)}%"></div></div>`);
+  if (s.classId === "molot_pilot") {
+    rows.push(s.mechOwned
+      ? `<div class="skrow"><b>🤖 Шагающий мех</b><br><span class="dim">Собран. В бою — кнопка «Мех»: +60% урона и +10 брони на 20 секунд, один раз за бой.</span></div>`
+      : `<div class="skrow"><b>🤖 Шагающий мех</b><br><span class="dim">Собери шагающий мех: в бою даст +60% урона и +10 брони на 20 секунд, один раз за бой.</span><br><button class="btn small" data-action="buildMech">Собрать меха — 60 руды</button></div>`);
+  }
   c.skills.forEach((sk) => {
     const tier = s.skillTiers[sk.id] ?? 0;
     const power = sk.power > 0 ? (sk.power + tier * 0.1).toFixed(1) : "—";
