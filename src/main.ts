@@ -1,8 +1,8 @@
 import "./styles.css";
-import { WorldConfig, launchWorld } from "./game/world";
+import { WorldConfig, MineConfig, launchWorld, launchMine } from "./game/world";
 import { createBattle, resetUids } from "./domain/combat";
 import { heroSpec, factionOf } from "./data/factions";
-import { ENEMY_TABLE, PATROL_MOBS, STORM_WAVE } from "./data/enemies";
+import { ENEMY_TABLE, PATROL_MOBS, STORM_WAVE, MINE_GUARD, PIT_BOSS } from "./data/enemies";
 import { GameState, loadState, persistState, resetState } from "./app/state";
 import { xpForLevel } from "./domain/progression";
 import { buffAfter } from "./domain/storm";
@@ -10,6 +10,9 @@ import { openFaction, openClass, renderHero, el, show } from "./ui/screens";
 import { openBattleScreen, handleCastSkill, handlePotion, leaveBattle } from "./ui/battle";
 
 let state: GameState = loadState();
+
+let currentPlace: "world" | "mine" = "world";
+const PB_COOLDOWN_MS = 15 * 60 * 1000;
 
 function heroColor(): number {
   if (!state.faction) return 0x6ad2ff;
@@ -46,14 +49,54 @@ const worldCfg = (): WorldConfig => ({
   heroColor: heroColor(),
   onMob: () => startMobFight(),
   onPortal: () => startStormFight(),
-  onNpc: () => openNpcDialog()
+  onNpc: () => openNpcDialog(),
+  onMineDoor: () => openMine()
+});
+
+const mineCfg = (): MineConfig => ({
+  heroColor: heroColor(),
+  showPB: !state.pbDefeatedAt || Date.now() - state.pbDefeatedAt > PB_COOLDOWN_MS,
+  onOre: (ore, guard) => {
+    if (ore > 0) {
+      state.ore += ore;
+      persistState(state);
+      renderHud();
+      floatyGain(`+${ore} руды`);
+    }
+    if (guard) startMobFight(MINE_GUARD);
+  },
+  onProgress: (pct) => {
+    const bar = el("mine-progress");
+    bar.classList.toggle("hidden", pct === 0);
+    bar.textContent = `Добыча ${Math.round(pct * 100)}%`;
+  },
+  onPB: () => startPBFight(),
+  onExit: () => openWorld()
 });
 
 function openWorld(): void {
+  currentPlace = "world";
   show("game-root");
+  el("mine-progress").classList.add("hidden");
   launchWorld(el("world-canvas"), worldCfg());
   renderHud();
-  renderMenu();
+  renderMenu("world");
+}
+
+function openMine(): void {
+  currentPlace = "mine";
+  show("game-root");
+  launchMine(el("world-canvas"), mineCfg());
+  renderHud();
+  renderMenu("mine");
+}
+
+function floatyGain(text: string): void {
+  const f = document.createElement("div");
+  f.className = "floaty gain";
+  f.textContent = text;
+  el("game-root").appendChild(f);
+  setTimeout(() => f.remove(), 1100);
 }
 
 function renderHud(): void {
@@ -62,23 +105,28 @@ function renderHud(): void {
     (state.factionBuff > 0 ? `<span class="buff">+${state.factionBuff}%</span>` : "");
 }
 
-function renderMenu(): void {
+function renderMenu(place: "world" | "mine" = "world"): void {
   el("world-menu").innerHTML =
     '<button class="icn" data-action="openHero" title="Персонаж">👤</button>' +
-    '<button class="icn" data-action="startStorm" title="Штурм Ядра">🔥</button>' +
+    (place === "world"
+      ? '<button class="icn" data-action="startStorm" title="Штурм Ядра">🔥</button>' +
+        '<button class="icn" data-action="openMine" title="Рудник">⛏</button>'
+      : '<button class="icn" data-action="openWorld" title="Поверхность">⬆</button>') +
     '<button class="icn" data-action="openMenu" title="Меню">☰</button>';
 }
 
-function startMobFight(): void {
+function startMobFight(extra?: typeof MINE_GUARD): void {
+  const enemies = extra ? [extra] : [...PATROL_MOBS];
   resetUids();
   const hero = heroSpec(state.classId!, state.level, state.factionBuff);
-  const battle = createBattle({ hero, enemies: [...PATROL_MOBS], seed: 20261213 + state.totalWins * 7 + 1 });
+  const battle = createBattle({ hero, enemies, seed: 20261213 + state.totalWins * 7 + 1 });
   openBattleScreen(battle, ({ win }) => {
     if (win) {
-      grantRewards(PATROL_MOBS.map((m) => m.id), true);
+      grantRewards(enemies.map((m) => m.id), true);
       renderHud();
     }
-    openWorld();
+    if (currentPlace === "mine") openMine();
+    else openWorld();
   });
 }
 
@@ -93,7 +141,25 @@ function startStormFight(): void {
       persistState(state);
       renderHud();
     }
-    openWorld();
+    if (currentPlace === "mine") openMine();
+    else openWorld();
+  });
+}
+
+function startPBFight(): void {
+  resetUids();
+  const hero = heroSpec(state.classId!, state.level, state.factionBuff);
+  const battle = createBattle({ hero, enemies: [PIT_BOSS], seed: 9091 + state.totalWins * 17 });
+  openBattleScreen(battle, ({ win }) => {
+    if (win) {
+      grantRewards(["void_drill"], true);
+      state.pbDefeatedAt = Date.now();
+      persistState(state);
+      renderHud();
+      floatyGain("Пустотный Бур повержен!");
+    }
+    if (currentPlace === "mine") openMine();
+    else openWorld();
   });
 }
 
@@ -156,6 +222,7 @@ const actions: Record<string, (dataset: DOMStringMap) => void> = {
 boot();
   },
   openWorld: () => openWorld(),
+  openMine: () => openMine(),
   castSkill: (d) => handleCastSkill(String(d.uid), d.utype),
   usePotion: () => handlePotion(),
   battleLeave: () => leaveBattle(),

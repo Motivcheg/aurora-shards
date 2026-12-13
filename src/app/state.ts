@@ -13,6 +13,7 @@ export interface GameState {
   questDone: boolean;
   factionBuff: number;
   totalWins: number;
+  pbDefeatedAt?: number;
 }
 
 export function freshState(): GameState {
