@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+<meta name="theme-color" content="#15171b"/>
+<title>Осколки Авроры</title>
+<link rel="manifest" href="/manifest.webmanifest"/>
+<link rel="icon" href="/icon.svg" type="image/svg+xml"/>
+<link rel="stylesheet" href="/src/styles.css"/>
+</head>
+<body>
+<div id="app">
+  <section id="screen-faction" class="screen">
+    <h1>Осколки Авроры</h1>
+    <p class="sub">Три фракции сражаются за искристую руду планеты Аврора. Выбор вечный — как в настоящей войне.</p>
+    <div id="faction-list"></div>
+  </section>
+  <section id="screen-class" class="screen">
+    <h2 id="class-title"></h2>
+    <div id="class-list"></div>
+    <button class="btn backbtn" data-action="backToFaction">‹ Другая фракция</button>
+  </section>
+  <section id="screen-hero" class="screen">
+    <h2>Персонаж</h2>
+    <div id="hero-panel"></div>
+    <button class="btn backbtn" data-action="openWorld">‹ На карту</button>
+  </section>
+  <section id="screen-menu" class="screen">
+    <h2>Меню</h2>
+    <button class="btn" data-action="openWorld">Вернуться в мир</button>
+    <button class="btn" data-action="resetGame">Сбросить прогресс</button>
+  </section>
+  <section id="screen-battle" class="screen">
+    <div id="battle-panel"></div>
+  </section>
+  <div id="game-root" class="screen">
+    <div id="world-canvas"></div>
+    <div id="npc-dialog" class="hidden"></div>
+    <div id="hud-bar"></div>
+    <div id="world-menu"></div>
+  </div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
