@@ -1,4 +1,5 @@
 import { persist, load, wipe } from "../services/save";
+import type { Quest2 } from "../domain/quests";
 
 export const SAVE_KEY = "aurora_shards_save_v1";
 
@@ -15,6 +16,7 @@ export interface GameState {
   totalWins: number;
   pbDefeatedAt?: number;
   mechOwned?: boolean;
+  quest2?: Quest2;
 }
 
 export function freshState(): GameState {
